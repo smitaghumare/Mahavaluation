@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MahaValuation | LogicLoom Studio</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap');
+        body { font-family: 'Outfit', sans-serif; background-color: #f0f4f8; }
+        #map { height: 100vh; width: 100vw; z-index: 1; }
+        
+        /* Modern Glass UI */
+        .glass-panel { 
+            background: rgba(255, 255, 255, 0.9); 
+            backdrop-filter: blur(15px); 
+            border: 1px solid rgba(255, 255, 255, 0.4); 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        }
+        
+        .leaflet-popup-content-wrapper { 
+            background: #2563eb; color: white; border-radius: 12px; font-weight: 600; 
+        }
+        .leaflet-popup-tip { background: #2563eb; }
+        
+        .hide-scroll::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="overflow-hidden">
+
+    <nav class="fixed top-0 left-0 right-0 z-[1002] glass-panel px-6 py-4 flex justify-between items-center m-4 rounded-2xl">
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-200">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
+            </div>
+            <div>
+                <h1 class="text-xl font-extrabold text-slate-900 tracking-tight leading-none">MahaValuation</h1>
+                <p class="text-[10px] text-blue-500 font-bold uppercase tracking-widest mt-1">LogicLoom Asset Tool</p>
+            </div>
+        </div>
+        <div class="hidden sm:block text-right">
+            <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Region</span>
+            <p class="text-xs font-bold text-slate-700 uppercase">Maharashtra 2026</p>
+        </div>
+    </nav>
+
+    <div class="fixed top-28 left-0 right-0 px-6 z-[1001] max-w-xl mx-auto">
+        <div class="relative">
+            <input type="text" id="searchInput" 
+                class="w-full bg-white/95 p-5 pl-14 rounded-2xl shadow-xl border-2 border-transparent focus:border-blue-500 focus:ring-0 transition-all font-semibold text-slate-700"
+                placeholder="Find a Colony or Area...">
+            <div class="absolute left-5 top-5 text-slate-400"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg></div>
+            <div id="resultsList" class="hidden mt-2 max-h-64 overflow-y-auto bg-white rounded-2xl shadow-2xl border border-slate-100 divide-y hide-scroll"></div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="quickBar" class="fixed bottom-6 left-4 right-4 z-[1001] glass-panel p-6 rounded-3xl shadow-2xl transform translate-y-[200%] transition-transform duration-500 max-w-md mx-auto">
+        <div class="flex justify-between items-start mb-4">
+            <div>
+                <span id="qTrend" class="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-[10px] font-black uppercase mb-3 inline-block">Analysis...</span>
+                <h2 id="qArea" class="text-2xl font-extrabold text-slate-900 tracking-tight">Area</h2>
+                <p id="qSub" class="text-xs text-slate-400 font-bold uppercase mt-1">District</p>
+            </div>
+            <button onclick="closeQuickBar()" class="p-2 text-slate-300 hover:text-slate-900 transition"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+        </div>
+        
+        <div class="grid grid-cols-2 gap-3 mb-6">
+            <div class="p-4 bg-slate-50 rounded-2xl text-center">
+                <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">Current Rate</p>
+                <p id="qRate" class="text-lg font-black text-slate-900">₹ 0</p>
+            </div>
+            <div class="p-4 bg-slate-50 rounded-2xl text-center">
+                <p class="text-[9px] font-bold text-slate-400 uppercase mb-1">Zone Code</p>
+                <p id="qZone" class="text-lg font-black text-slate-900">Z-00</p>
+            </div>
+        </div>
+
+        <button onclick="openReport()" class="w-full bg-blue-600 text-white font-black py-4 rounded-xl flex items-center justify-center gap-3 hover:bg-blue-700 transition shadow-lg shadow-blue-100">
+            Get Full Property Report
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+        </button>
+    </div>
+
+    <div id="reportModal" class="fixed inset-0 z-[2000] bg-slate-50 transform translate-y-full transition-transform duration-500 overflow-y-auto">
+        <div class="max-w-2xl mx-auto p-6 md:p-12">
+            <div class="flex justify-between items-center mb-8">
+                <button onclick="closeReport()" class="p-3 bg-white rounded-xl shadow-sm text-slate-400"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg></button>
+                <h3 class="text-sm font-black text-slate-900 uppercase tracking-widest">Valuation Summary</h3>
+                <div class="w-10"></div>
+            </div>
+
+            <div class="bg-white p-8 rounded-[32px] shadow-sm mb-8">
+                <h2 id="rArea" class="text-4xl font-extrabold text-slate-900 tracking-tight">Area</h2>
+                <div class="flex items-center gap-3 mt-3">
+                    <span id="rTrend" class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-lg text-[10px] font-black uppercase">Developing</span>
+                    <p id="rSub" class="text-xs text-slate-400 font-bold uppercase">District, MH</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-900 p-8 rounded-[40px] text-white shadow-xl mb-8">
+                <p class="text-blue-400 text-[10px] font-black uppercase tracking-widest mb-4">Property Area (Sq. Ft.)</p>
+                <input type="number" id="plotArea" value="1000" oninput="calculateDetails()"
+                    class="w-full bg-transparent text-6xl font-extrabold text-white border-none outline-none focus:text-blue-400 transition-colors">
+            </div>
+
+            <div class="space-y-4 mb-8">
+                <div class="bg-white p-6 rounded-2xl flex justify-between items-center">
+                    <span class="font-bold text-slate-500">Government Value</span>
+                    <span id="resTotal" class="font-black text-slate-900 text-xl">₹ 0</span>
+                </div>
+                <div class="bg-white p-6 rounded-2xl flex justify-between items-center">
+                    <span class="font-bold text-slate-500">Stamp Duty (6%)</span>
+                    <span id="resStamp" class="font-black text-blue-600 text-xl">₹ 0</span>
+                </div>
+                <div class="bg-white p-6 rounded-2xl flex justify-between items-center">
+                    <span class="font-bold text-slate-500">Reg. Fees</span>
+                    <span class="font-black text-slate-900 text-xl">₹ 30,000</span>
+                </div>
+                <div class="bg-blue-600 p-10 rounded-[40px] text-center shadow-xl shadow-blue-100">
+                    <p class="text-blue-100 text-[10px] font-bold uppercase mb-2 tracking-widest">Total Estimated Price</p>
+                    <h3 id="resGrand" class="text-4xl font-black text-white italic">₹ 0</h3>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-3xl mb-8 border border-slate-100">
+                <h4 class="text-xs font-black text-slate-400 uppercase mb-4 tracking-widest">Area Highlights</h4>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="text-sm font-bold text-slate-700">Connectivity: <span id="rHub" class="text-blue-600 font-black">Link</span></div>
+                    <div class="text-sm font-bold text-slate-700">FSI Potential: <span class="text-blue-600 font-black">1.5 - 2.0</span></div>
+                </div>
+            </div>
+
+            <button onclick="downloadPDF()" class="w-full bg-slate-900 text-white font-black py-6 rounded-2xl flex items-center justify-center gap-4 hover:shadow-xl transition active:scale-95">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                Download Property Report
+            </button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        const map = L.map('map', { zoomControl: false }).setView([19.7515, 75.7139], 7);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(map);
+
+        const database = [
+            { "area": "Gangapur Road", "sub": "Nashik", "rate": 8700, "lat": 20.0150, "lng": 73.7550, "zone": "Z-14", "trend": "High Demand", "hub": "Highway" },
+            { "area": "Kothrud", "sub": "Pune", "rate": 11200, "lat": 18.5074, "lng": 73.8077, "zone": "P-09", "trend": "Developing", "hub": "Metro Link" },
+            { "area": "Vashi Sec-17", "sub": "Navi Mumbai", "rate": 18400, "lat": 19.0733, "lng": 72.9975, "zone": "NM-04", "trend": "Stable", "hub": "Flyover" }
+        ];
+
+        let selected = null;
+        const markers = [];
+
+        function init() {
+            database.forEach(item => {
+                const marker = L.circleMarker([item.lat, item.lng], {
+                    radius: 12, fillColor: '#2563eb', color: '#fff', weight: 4, fillOpacity: 0.9
+                }).addTo(map);
+
+                marker.on('click', () => { selectArea(item); });
+                markers.push({ ...item, marker });
+            });
+        }
+
+        function selectArea(item) {
+            selected = item;
+            document.getElementById('qArea').innerText = item.area;
+            document.getElementById('qSub').innerText = item.sub;
+            document.getElementById('qRate').innerText = "₹ " + item.rate.toLocaleString();
+            document.getElementById('qZone').innerText = item.zone;
+            document.getElementById('qTrend').innerText = item.trend;
+            document.getElementById('quickBar').classList.remove('translate-y-[200%]');
+            map.flyTo([item.lat, item.lng], 15);
+        }
+
+        function closeQuickBar() {
+            document.getElementById('quickBar').classList.add('translate-y-[200%]');
+            map.setView([19.7515, 75.7139], 7);
+        }
+
+        function openReport() {
+            document.getElementById('rArea').innerText = selected.area;
+            document.getElementById('rSub').innerText = selected.sub + ", Maharashtra";
+            document.getElementById('rTrend').innerText = selected.trend;
+            document.getElementById('rHub').innerText = selected.hub;
+            calculateDetails();
+            document.getElementById('reportModal').classList.remove('translate-y-full');
+        }
+
+        function closeReport() { document.getElementById('reportModal').classList.add('translate-y-full'); }
+
+        function calculateDetails() {
+            const sqft = document.getElementById('plotArea').value || 0;
+            const landVal = selected.rate * sqft;
+            const stamp = landVal * 0.06;
+            document.getElementById('resTotal').innerText = "₹ " + landVal.toLocaleString();
+            document.getElementById('resStamp').innerText = "₹ " + stamp.toLocaleString();
+            document.getElementById('resGrand').innerText = "₹ " + (landVal + stamp + 30000).toLocaleString();
+        }
+
+        async function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const sqft = document.getElementById('plotArea').value;
+            const landVal = selected.rate * sqft;
+
+            doc.setFillColor(37, 99, 235); doc.rect(0, 0, 210, 50, 'F');
+            doc.setTextColor(255, 255, 255); doc.setFontSize(22);
+            doc.text("PROPERTY VALUATION REPORT", 20, 30);
+            
+            doc.setTextColor(30); doc.setFontSize(14);
+            doc.text(`Location: ${selected.area}, ${selected.sub}`, 20, 70);
+            doc.text(`Govt Rate: Rs. ${selected.rate.toLocaleString()} /sqft`, 20, 80);
+            doc.text(`Total Plot Area: ${sqft} sqft`, 20, 90);
+
+            doc.setFillColor(248, 250, 252); doc.rect(20, 110, 170, 30, 'F');
+            doc.setTextColor(37, 99, 235); doc.setFontSize(18);
+            doc.text(`TOTAL VALUE: Rs. ${(landVal + (landVal * 0.06) + 30000).toLocaleString()}`, 30, 130);
+
+            doc.save(`MahaValuation_${selected.area}.pdf`);
+        }
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            const val = e.target.value.toLowerCase();
+            const list = document.getElementById('resultsList');
+            if(val.length < 2) { list.classList.add('hidden'); return; }
+            const res = database.filter(i => i.area.toLowerCase().includes(val));
+            list.innerHTML = res.map(i => `<div class="p-5 border-b hover:bg-slate-50 cursor-pointer" onclick='selectFromSearch(${JSON.stringify(i)})'>
+                <p class="font-bold text-slate-800">${i.area}</p><p class="text-[10px] text-slate-400 font-bold uppercase">${i.sub}</p>
+            </div>`).join('');
+            list.classList.remove('hidden');
+        });
+
+        window.selectFromSearch = (item) => {
+            selectArea(item);
+            document.getElementById('resultsList').classList.add('hidden');
+            document.getElementById('searchInput').value = item.area;
+        };
+
+        init();
+    </script>
+</body>
+</html>
